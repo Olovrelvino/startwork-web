@@ -2,18 +2,18 @@
 
 namespace App;
 
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 final class JobPostLifecycle
 {
-    public static function expireDue(): int
+    public static function expireDue(?Builder $jobs = null): int
     {
-        $ids = DB::table('job_posts')
-            ->whereIn('status', ['active', 'inactive'])
-            ->whereNotNull('expires_at')
-            ->where('expires_at', '<=', now())
-            ->pluck('id');
+        $ids = (clone ($jobs ?? DB::table('job_posts')))
+            ->whereIn('job_posts.status', ['active', 'inactive'])
+            ->where('job_posts.expires_at', '<=', now())
+            ->pluck('job_posts.id');
 
         $expired = 0;
 
@@ -34,6 +34,8 @@ final class JobPostLifecycle
                 if ($job->status === 'active' && $job->subscription_id !== null) {
                     DB::table('company_subscriptions')
                         ->where('id', $job->subscription_id)
+                        ->where('status', 'active')
+                        ->where('expires_at', '>', now())
                         ->where('quota_used', '>', 0)
                         ->decrement('quota_used');
                 }

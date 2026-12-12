@@ -288,6 +288,49 @@ class EmployerFrontendTest extends TestCase
         $this->assertDatabaseHas('companies', ['id' => $companyId]);
     }
 
+    public function test_employer_job_pages_expire_active_and_inactive_jobs_without_the_scheduler(): void
+    {
+        $this->freezeTime();
+        $employer = User::factory()->create(['role' => 'employer']);
+        $companyId = (string) Str::uuid();
+        $activeJobId = (string) Str::uuid();
+        $inactiveJobId = (string) Str::uuid();
+        $packageId = (string) Str::uuid();
+        $subscriptionId = (string) Str::uuid();
+        DB::table('companies')->insert([
+            'id' => $companyId, 'owner_user_id' => $employer->id, 'name' => 'Studio Kerja',
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('packages')->insert([
+            'id' => $packageId, 'name' => 'Paket Tes', 'price' => 99000, 'currency' => 'IDR',
+            'quota' => 10, 'duration_days' => 15, 'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('company_subscriptions')->insert([
+            'id' => $subscriptionId, 'company_id' => $companyId, 'package_id' => $packageId,
+            'source' => 'admin_trial', 'change_type' => 'trial', 'status' => 'active', 'quota_total' => 10,
+            'quota_used' => 2, 'starts_at' => now()->subDay(), 'expires_at' => now()->addDay(),
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        $job = [
+            'company_id' => $companyId, 'posted_by' => $employer->id, 'location' => 'Jakarta',
+            'subscription_id' => $subscriptionId,
+            'expires_at' => now()->subMinute(), 'created_at' => now(), 'updated_at' => now(),
+        ];
+        DB::table('job_posts')->insert([
+            $job + ['id' => $activeJobId, 'status' => 'active', 'title' => 'Analis Data'],
+            $job + ['id' => $inactiveJobId, 'status' => 'inactive', 'title' => 'Desainer Produk'],
+        ]);
+
+        $this->actingAs($employer)->get('/employer/job-posts/'.$activeJobId)
+            ->assertOk()->assertSee('Kedaluwarsa');
+        $this->assertDatabaseHas('job_posts', ['id' => $activeJobId, 'status' => 'expired']);
+
+        $this->get('/employer/job-posts?q=Desainer')
+            ->assertOk()->assertSee('Desainer Produk')->assertSee('Kedaluwarsa');
+        $this->assertDatabaseHas('job_posts', ['id' => $inactiveJobId, 'status' => 'expired']);
+        $this->assertDatabaseHas('company_subscriptions', ['id' => $subscriptionId, 'quota_used' => 1]);
+    }
+
     public function test_employer_job_expiry_round_trips_between_wib_and_utc(): void
     {
         $employer = User::factory()->create(['role' => 'employer']);

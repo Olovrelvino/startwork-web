@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Employer;
 
 use App\Http\Controllers\Controller;
+use App\JobPostLifecycle;
 use App\SubscriptionPurchases;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -59,6 +60,8 @@ class DashboardController extends Controller
 
         $ownJobs = DB::table('job_posts')->where('company_id', $company->id)
             ->where('posted_by', $request->user()->id);
+        JobPostLifecycle::expireDue($ownJobs);
+
         $counts = [
             'jobs' => (clone $ownJobs)->count(),
             'active_jobs' => (clone $ownJobs)->where('status', 'active')

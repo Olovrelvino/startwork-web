@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\JobPostLifecycle;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -21,6 +22,8 @@ class JobPostController extends Controller
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
         ]);
+
+        JobPostLifecycle::expireDue();
 
         $jobs = DB::table('job_posts')
             ->join('companies', 'job_posts.company_id', '=', 'companies.id')
@@ -95,6 +98,8 @@ class JobPostController extends Controller
 
     private function findJob(string $id): object
     {
+        JobPostLifecycle::expireDue(DB::table('job_posts')->where('id', $id));
+
         $job = DB::table('job_posts')
             ->join('companies', 'job_posts.company_id', '=', 'companies.id')
             ->join('users as posters', 'job_posts.posted_by', '=', 'posters.id')

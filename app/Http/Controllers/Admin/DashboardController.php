@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\JobPostLifecycle;
 use App\SubscriptionPurchases;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,7 @@ class DashboardController extends Controller
         ]);
         $applicantsSearch = trim($filters['applicants_q'] ?? '');
         $jobsSearch = trim($filters['jobs_q'] ?? '');
+        JobPostLifecycle::expireDue();
 
         $counts = [
             'companies' => DB::table('companies')->count(),

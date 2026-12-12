@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\JobPostLifecycle;
 use App\SubscriptionPurchases;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -53,7 +54,10 @@ class CompanyController extends Controller
             ->where('companies.id', $id)->select('companies.*', 'owners.role as owner_role')->first();
         abort_if($company === null, 404);
 
-        $jobs = DB::table('job_posts')->where('company_id', $id)
+        $companyJobs = DB::table('job_posts')->where('company_id', $id);
+        JobPostLifecycle::expireDue($companyJobs);
+
+        $jobs = $companyJobs
             ->select('id', 'title', 'status', 'posted_by', 'created_at', 'expires_at')
             ->orderByDesc('created_at')->orderByDesc('id')->paginate(15);
         $canManage = $company->owner_user_id === $request->user()->id || $company->owner_role === 'employer';

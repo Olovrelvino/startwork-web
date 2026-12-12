@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -356,6 +357,31 @@ class AdminInternalPagesTest extends TestCase
         $this->putJson('/api/admin/job-posts/'.$jobId, [
             'expires_at' => '2030-01-02T09:30+07:00',
         ])->assertOk()->assertJsonPath('data.expires_at', '2030-01-02 02:30:00');
+    }
+
+    public function test_admin_job_list_expires_jobs_at_the_wib_deadline_without_the_scheduler(): void
+    {
+        $this->travelTo(Carbon::parse('2026-12-12 15:59:59', 'Asia/Jakarta')->utc());
+        $admin = User::factory()->create(['role' => 'admin']);
+        $companyId = $this->actingAs($admin)->postJson('/api/admin/companies', [
+            'name' => 'Studio Kerja', 'location' => 'Jakarta',
+        ])->assertCreated()->json('data.id');
+        $jobId = $this->postJson('/api/admin/job-posts', [
+            'company_id' => $companyId, 'title' => 'Analis Data Batas Tayang', 'location' => 'Jakarta',
+            'job_type' => 'Full-time', 'work_type' => 'Hybrid',
+            'expires_at' => '2026-12-12T16:00+07:00',
+        ])->assertCreated()->json('data.id');
+        $this->putJson('/api/admin/job-posts/'.$jobId.'/status', ['status' => 'active'])->assertOk();
+
+        $this->get('/admin/job-posts?status=active')->assertOk()->assertSee('Analis Data Batas Tayang');
+        $this->get('/')->assertOk()->assertSee('Analis Data Batas Tayang');
+
+        $this->travel(1)->second();
+        $this->get('/')->assertOk()->assertDontSee('Analis Data Batas Tayang');
+        $this->get('/admin/job-posts?status=expired')
+            ->assertOk()->assertSee('Analis Data Batas Tayang')->assertSee('Kedaluwarsa');
+        $this->assertDatabaseHas('job_posts', ['id' => $jobId, 'status' => 'expired']);
+        $this->get('/admin/job-posts?status=active')->assertOk()->assertDontSee('Analis Data Batas Tayang');
     }
 
     public function test_failed_cover_upload_keeps_existing_cover(): void

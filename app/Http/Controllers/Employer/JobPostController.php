@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Employer;
 
 use App\Http\Controllers\Controller;
+use App\JobPostLifecycle;
 use App\SubscriptionPurchases;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -19,9 +20,12 @@ class JobPostController extends Controller
         $filters = $request->validate(['q' => ['nullable', 'string', 'max:255']]);
         $search = trim($filters['q'] ?? '');
         $company = DB::table('companies')->where('owner_user_id', $request->user()->id)->first();
-        $jobs = DB::table('job_posts')->join('companies', 'job_posts.company_id', '=', 'companies.id')
+        $ownJobs = DB::table('job_posts')->join('companies', 'job_posts.company_id', '=', 'companies.id')
             ->where('companies.owner_user_id', $request->user()->id)
-            ->where('job_posts.posted_by', $request->user()->id)
+            ->where('job_posts.posted_by', $request->user()->id);
+        JobPostLifecycle::expireDue($ownJobs);
+
+        $jobs = $ownJobs
             ->when($search !== '', fn ($query) => $query->where(function ($match) use ($search): void {
                 $match->whereRaw('LOWER(job_posts.title) LIKE LOWER(?)', ['%'.$search.'%'])
                     ->orWhereRaw('LOWER(job_posts.location) LIKE LOWER(?)', ['%'.$search.'%']);
@@ -92,11 +96,13 @@ class JobPostController extends Controller
 
     private function findJob(Request $request, string $id): object
     {
-        $job = DB::table('job_posts')->join('companies', 'job_posts.company_id', '=', 'companies.id')
+        $ownJob = DB::table('job_posts')->join('companies', 'job_posts.company_id', '=', 'companies.id')
             ->where('job_posts.id', $id)
             ->where('companies.owner_user_id', $request->user()->id)
-            ->where('job_posts.posted_by', $request->user()->id)
-            ->select('job_posts.*', 'companies.name as company_name')->first();
+            ->where('job_posts.posted_by', $request->user()->id);
+        JobPostLifecycle::expireDue($ownJob);
+
+        $job = $ownJob->select('job_posts.*', 'companies.name as company_name')->first();
         abort_if($job === null, 404);
 
         return $job;
