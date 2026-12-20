@@ -55,3 +55,13 @@ startwork-login-after-reset.txt
 
 # Understand-Anything knowledge graph
 .ua/
+
+# Tooling / AI agent / catatan lokal (bukan bagian aplikasi Laravel)
+/.agents/
+/.codex/
+/.ua/
+/.taste-skill/
+/graphify-out/
+/flow.md/
+/skills-lock.json
+/.graphifyignore
