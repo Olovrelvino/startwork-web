@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Employer;
 
 use App\Http\Controllers\Controller;
+use App\Rules\IndonesianPhone;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -41,7 +42,7 @@ class CompanyController extends Controller
         abort_unless($request->user()->google_id !== null, 403);
         $input = $request->validate([
             'full_name' => ['required', 'string', 'max:255'],
-            'phone' => ['required', 'string', 'max:255'],
+            'phone' => ['required', new IndonesianPhone],
             'email' => ['required', 'email', Rule::in([$request->user()->email])],
         ]);
 

@@ -4,6 +4,7 @@ use App\GoogleRegistration;
 use App\JobCategory;
 use App\JobseekerDocument;
 use App\Models\User;
+use App\Rules\IndonesianPhone;
 use App\SubscriptionPurchases;
 use App\WebpImage;
 use Illuminate\Auth\Events\Registered;
@@ -1133,7 +1134,7 @@ Route::post('/employer/register', function (Request $request) {
 
     $input = $request->validate([
         'full_name' => ['required', 'string', 'max:255'],
-        'phone' => ['required', 'string', 'max:255'],
+        'phone' => ['required', new IndonesianPhone],
         'email' => ['required', 'email', 'max:255', ...($googleRegistration ? [Rule::in([$pendingGoogle['email']])] : []), 'unique:users,email'],
         'password' => $googleRegistration ? ['missing'] : ['required', 'confirmed', Password::min(8)],
     ]);

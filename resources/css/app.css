@@ -1610,3 +1610,8 @@
         transition: none !important;
     }
 }
+/* Kartu landing page: transform/animasi dipegang library Motion (resources/js/home-motion.js). */
+.jobseeker-shell [data-motion-card] {
+    animation: none;
+    transition: border-color 200ms ease, box-shadow 260ms ease, background-color 200ms ease;
+}

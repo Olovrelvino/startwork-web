@@ -320,4 +320,5 @@
         </div>
     </section>
 
+    @vite('resources/js/home-motion.js')
 @endsection

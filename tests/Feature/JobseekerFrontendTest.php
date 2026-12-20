@@ -148,17 +148,29 @@ class JobseekerFrontendTest extends TestCase
         $this->post('/register', [
             'name' => 'Pencari Kerja',
             'email' => 'pencari@example.test',
-            'phone' => '08123456789',
+            'phone' => '081234567890',
             'password' => 'password123',
             'password_confirmation' => 'password123',
         ])->assertRedirect('/loker');
 
         $this->assertDatabaseHas('users', [
             'email' => 'pencari@example.test',
-            'phone' => '08123456789',
+            'phone' => '081234567890',
             'role' => 'jobseeker',
         ]);
         $this->getJson('/api/me')->assertOk()->assertJsonPath('data.role', 'jobseeker');
+    }
+
+    public function test_registration_phone_must_be_indonesian_format(): void
+    {
+        $base = ['name' => 'Pencari', 'email' => 'p@example.test', 'password' => 'password123', 'password_confirmation' => 'password123'];
+
+        foreach (['08123456789', '0812345678901', '+62812345678', '+62812345678901', '628123456789', '+62 812 3456 7890', '08123abc7890'] as $bad) {
+            $this->post('/register', $base + ['phone' => $bad])->assertSessionHasErrors('phone');
+        }
+        $this->assertGuest();
+
+        $this->post('/register', $base + ['phone' => '+6281234567890'])->assertSessionHasNoErrors();
     }
 
     public function test_profile_details_endpoint_replaces_lists_so_edits_must_send_existing_entries(): void

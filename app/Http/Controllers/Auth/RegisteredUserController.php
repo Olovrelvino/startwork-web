@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Auth;
 use App\GoogleRegistration;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\IndonesianPhone;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -42,7 +43,7 @@ class RegisteredUserController extends Controller
         $input = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:255', ...($googleRegistration ? [Rule::in([$pendingGoogle['email']])] : []), 'unique:'.User::class],
-            'phone' => ['nullable', 'string', 'max:255'],
+            'phone' => ['nullable', new IndonesianPhone],
             'password' => $googleRegistration ? ['missing'] : ['required', 'confirmed', Rules\Password::defaults()],
         ]);
 

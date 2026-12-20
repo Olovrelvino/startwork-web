@@ -73,3 +73,10 @@ if (sessionIdentity) {
         }
     });
 }
+
+// Nomor telepon Indonesia: hanya angka, boleh diawali satu "+" (delegasi agar form Employer yang dimuat dinamis ikut terjaga).
+document.addEventListener('input', (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.hasAttribute('data-id-phone')) return;
+    input.value = input.value.replace(/(?!^)\+|[^\d+]/g, '').slice(0, 13);
+});

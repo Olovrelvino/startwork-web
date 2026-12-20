@@ -156,7 +156,7 @@ class GoogleLoginTest extends TestCase
 
     public function test_employer_google_callback_cannot_link_an_account(): void
     {
-        $user = User::factory()->create(['role' => 'employer', 'email' => 'employer@example.test', 'phone' => '08123456789']);
+        $user = User::factory()->create(['role' => 'employer', 'email' => 'employer@example.test', 'phone' => '081234567890']);
         $this->withSession($this->oauthSession('employer'))
             ->get(route('google.callback').'?code=code&state=state')
             ->assertRedirect(route('employer.login'));
@@ -237,19 +237,19 @@ class GoogleLoginTest extends TestCase
             ->assertDontSee('name="password"', false);
         $this->get(route('employer.setup', ['step' => 2]))->assertOk()->assertSee('Langkah 1 dari 2');
         $this->patchJson(route('employer.setup.account'), [
-            'full_name' => 'Nama Lain', 'phone' => '08123456789', 'email' => 'other@example.test',
+            'full_name' => 'Nama Lain', 'phone' => '081234567890', 'email' => 'other@example.test',
         ])->assertUnprocessable()->assertJsonValidationErrors('email');
         $this->assertNull($user->fresh()->phone);
         $this->patchJson(route('employer.setup.account'), [
-            'full_name' => $user->full_name, 'phone' => '08123456789', 'email' => $user->email,
+            'full_name' => $user->full_name, 'phone' => '081234567890', 'email' => $user->email,
         ])->assertOk();
-        $this->assertSame('08123456789', $user->fresh()->phone);
+        $this->assertSame('081234567890', $user->fresh()->phone);
         $this->get(route('employer.setup'))->assertOk()->assertSee('Langkah 2 dari 2');
         $this->actingAs(User::factory()->create(['role' => 'jobseeker']))
             ->patchJson(route('employer.setup.account'), [
-                'full_name' => 'Disusupi', 'phone' => '08111111111', 'email' => $user->email,
+                'full_name' => 'Disusupi', 'phone' => '081111111111', 'email' => $user->email,
             ])->assertForbidden();
-        $this->assertSame('08123456789', $user->fresh()->phone);
+        $this->assertSame('081234567890', $user->fresh()->phone);
     }
 
     public function test_google_registration_rejects_expired_context_tampered_email_and_linked_google_id(): void
@@ -273,7 +273,7 @@ class GoogleLoginTest extends TestCase
             'role' => 'employer', 'expires_at' => now()->addMinutes(10)->timestamp,
         ]])->postJson('/api/employer/register', [
             'registration_method' => 'google', 'full_name' => 'Pemilik',
-            'phone' => '08123456789', 'email' => 'employer-new@example.test',
+            'phone' => '081234567890', 'email' => 'employer-new@example.test',
         ])->assertStatus(409);
         $this->assertDatabaseMissing('users', ['email' => 'employer-new@example.test']);
     }
