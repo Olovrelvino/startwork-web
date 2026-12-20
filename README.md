@@ -1,83 +1,83 @@
 # StartWork
 
-Platform lowongan kerja yang mempertemukan **Jobseeker** dengan **Employer**, dikelola oleh **Admin Internal**. Dibangun dengan Laravel sebagai migrasi website StartWork dari Squarespace ke web native.
+A job marketplace that connects **Jobseekers** with **Employers**, managed by an internal **Admin** team. Built with Laravel as a migration of the StartWork website from Squarespace to a native web application.
 
-## Fitur
+## Features
 
-**Publik / Jobseeker**
-- Landing page, daftar lowongan (`/loker`) dengan pencarian dan filter, direktori perusahaan, artikel/blog, FAQ, About
-- Daftar dan masuk dengan email atau Google
-- Profil lengkap (pendidikan, pengalaman, skill, sertifikat, foto), unggah CV
-- Lamar lowongan internal, simpan lowongan, pantau status lamaran
+**Public / Jobseeker**
+- Landing page, job listings (`/loker`) with search and filters, company directory, articles/blog, FAQ, About
+- Sign up and sign in with email or Google
+- Full profile (education, experience, skills, certificates, photo) and CV upload
+- Apply to internal job posts, save jobs, track application status
 
 **Employer**
-- Registrasi dua langkah (akun, lalu profil perusahaan)
-- Kelola lowongan (buat, ubah, nonaktif) dan pelamar
-- Paket langganan dan trial, pembelian dengan unggah bukti pembayaran
+- Two-step registration (account, then company profile)
+- Manage job posts (create, edit, deactivate) and applicants
+- Subscription packages and trial, with purchase via payment proof upload
 
-**Admin Internal**
-- Dashboard, kelola perusahaan, lowongan, dan pelamar
-- CMS artikel (editor berbasis blok, cover WebP)
-- Kelola paket langganan dan verifikasi transaksi manual
+**Internal Admin**
+- Dashboard, company, job post and applicant management
+- Article CMS (block-based editor, WebP covers)
+- Subscription package management and manual transaction verification
 
-**Lainnya**
-- Nomor telepon tervalidasi format Indonesia: `08xxxxxxxxxx` (12 digit) atau `+628xxxxxxxxxx` (13 digit)
-- Lowongan kedaluwarsa otomatis lewat scheduler (tiap menit)
-- Animasi kartu landing page dengan [Motion](https://motion.dev)
-- Header keamanan (`SecurityHeaders`) dan pemisahan akses berbasis role
+**Other**
+- Phone numbers validated to the Indonesian format: `08xxxxxxxxxx` (12 digits) or `+628xxxxxxxxxx` (13 digits)
+- Expired job posts are closed automatically by the scheduler (every minute)
+- Landing page card animations with [Motion](https://motion.dev)
+- Security headers (`SecurityHeaders`) and role-based access separation
 
-## Teknologi
+## Tech Stack
 
-| Lapisan | Teknologi |
+| Layer | Technology |
 | --- | --- |
 | Backend | PHP 8.3+, Laravel 13 |
 | Frontend | Blade, Tailwind CSS 3, Alpine.js, Motion, Vite 8 |
-| Database | SQLite (dev/test), MySQL (produksi) |
-| Auth | Session Laravel, Google OAuth |
-| Test | PHPUnit (`php artisan test`) |
+| Database | SQLite (dev/test), MySQL (production) |
+| Auth | Laravel sessions, Google OAuth |
+| Testing | PHPUnit (`php artisan test`) |
 
-## Instalasi lokal
+## Local Setup
 
-Prasyarat: PHP 8.3+, Composer, Node.js 20+.
+Requirements: PHP 8.3+, Composer, Node.js 20+.
 
 ```bash
 git clone https://github.com/Olovrelvino/startwork-web.git
 cd startwork-web
-composer setup          # install, .env, key, migrate, build aset
-php artisan serve       # atau: composer dev
+composer setup          # install, .env, key, migrate, build assets
+php artisan serve       # or: composer dev
 ```
 
-Konfigurasi `.env` yang perlu diisi untuk fitur tertentu:
+Set these in `.env` for the related features:
 
 ```
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 GOOGLE_REDIRECT_URI=http://localhost:8000/auth/google/callback
-MAIL_*                  # SMTP untuk verifikasi email dan reset password
+MAIL_*                  # SMTP for email verification and password reset
 ```
 
-## Menjalankan test
+## Running Tests
 
 ```bash
 composer test
 ```
 
-## Struktur singkat
+## Project Structure
 
 ```
-app/Http/Controllers/{Admin,Employer,Auth}   Controller per role
+app/Http/Controllers/{Admin,Employer,Auth}   Controllers per role
 app/Http/Middleware                          EnsureAdmin, EnsureEmployer, SecurityHeaders
-app/Rules/IndonesianPhone.php                Validasi nomor telepon
-routes/{web,api,auth,console}.php            Rute halaman, API internal, auth, scheduler
-resources/{views,js,css}                     Blade, modul JS per area, Tailwind
-database/migrations                          Skema database
-docs/                                        PRD, arsitektur, database, desain
-tests/Feature                                Test per area
+app/Rules/IndonesianPhone.php                Phone number validation rule
+routes/{web,api,auth,console}.php            Pages, internal API, auth, scheduler
+resources/{views,js,css}                     Blade views, per-area JS modules, Tailwind
+database/migrations                          Database schema
+docs/                                        PRD, architecture, database, design
+tests/Feature                                Feature tests per area
 ```
 
-## Deploy (VPS)
+## Deployment (VPS)
 
-Kebutuhan: PHP 8.3 + ekstensi umum, MySQL, Nginx (root ke `public/`), Node 20+.
+Requirements: PHP 8.3 with common extensions, MySQL, Nginx (document root pointing to `public/`), Node 20+.
 
 ```bash
 git pull origin main
@@ -88,8 +88,8 @@ php artisan optimize:clear && php artisan optimize
 php artisan queue:restart
 ```
 
-Wajib di server: cron `* * * * * php artisan schedule:run` dan worker `php artisan queue:work`. Folder `public/build` tidak disimpan di git, jadi selalu build saat deploy.
+Required on the server: a cron entry `* * * * * php artisan schedule:run` and a queue worker `php artisan queue:work`. The `public/build` folder is not tracked by git, so always build assets on deploy.
 
-## Dokumentasi
+## Documentation
 
-Lihat folder [`docs/`](docs): `PRD.md`, `Architecture.md`, `Database.md`, `Design.md`.
+See the [`docs/`](docs) folder: `PRD.md`, `Architecture.md`, `Database.md`, `Design.md` (written in Indonesian).
