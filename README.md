@@ -1,58 +1,95 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# StartWork
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Platform lowongan kerja yang mempertemukan **Jobseeker** dengan **Employer**, dikelola oleh **Admin Internal**. Dibangun dengan Laravel sebagai migrasi website StartWork dari Squarespace ke web native.
 
-## About Laravel
+## Fitur
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+**Publik / Jobseeker**
+- Landing page, daftar lowongan (`/loker`) dengan pencarian dan filter, direktori perusahaan, artikel/blog, FAQ, About
+- Daftar dan masuk dengan email atau Google
+- Profil lengkap (pendidikan, pengalaman, skill, sertifikat, foto), unggah CV
+- Lamar lowongan internal, simpan lowongan, pantau status lamaran
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+**Employer**
+- Registrasi dua langkah (akun, lalu profil perusahaan)
+- Kelola lowongan (buat, ubah, nonaktif) dan pelamar
+- Paket langganan dan trial, pembelian dengan unggah bukti pembayaran
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+**Admin Internal**
+- Dashboard, kelola perusahaan, lowongan, dan pelamar
+- CMS artikel (editor berbasis blok, cover WebP)
+- Kelola paket langganan dan verifikasi transaksi manual
 
-## Learning Laravel
+**Lainnya**
+- Nomor telepon tervalidasi format Indonesia: `08xxxxxxxxxx` (12 digit) atau `+628xxxxxxxxxx` (13 digit)
+- Lowongan kedaluwarsa otomatis lewat scheduler (tiap menit)
+- Animasi kartu landing page dengan [Motion](https://motion.dev)
+- Header keamanan (`SecurityHeaders`) dan pemisahan akses berbasis role
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Teknologi
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+| Lapisan | Teknologi |
+| --- | --- |
+| Backend | PHP 8.3+, Laravel 13 |
+| Frontend | Blade, Tailwind CSS 3, Alpine.js, Motion, Vite 8 |
+| Database | SQLite (dev/test), MySQL (produksi) |
+| Auth | Session Laravel, Google OAuth |
+| Test | PHPUnit (`php artisan test`) |
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+## Instalasi lokal
 
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+Prasyarat: PHP 8.3+, Composer, Node.js 20+.
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+git clone https://github.com/Olovrelvino/startwork-web.git
+cd startwork-web
+composer setup          # install, .env, key, migrate, build aset
+php artisan serve       # atau: composer dev
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Konfigurasi `.env` yang perlu diisi untuk fitur tertentu:
 
-## Contributing
+```
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://localhost:8000/auth/google/callback
+MAIL_*                  # SMTP untuk verifikasi email dan reset password
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+## Menjalankan test
 
-## Code of Conduct
+```bash
+composer test
+```
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+## Struktur singkat
 
-## Security Vulnerabilities
+```
+app/Http/Controllers/{Admin,Employer,Auth}   Controller per role
+app/Http/Middleware                          EnsureAdmin, EnsureEmployer, SecurityHeaders
+app/Rules/IndonesianPhone.php                Validasi nomor telepon
+routes/{web,api,auth,console}.php            Rute halaman, API internal, auth, scheduler
+resources/{views,js,css}                     Blade, modul JS per area, Tailwind
+database/migrations                          Skema database
+docs/                                        PRD, arsitektur, database, desain
+tests/Feature                                Test per area
+```
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Deploy (VPS)
 
-## License
+Kebutuhan: PHP 8.3 + ekstensi umum, MySQL, Nginx (root ke `public/`), Node 20+.
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+git pull origin main
+composer install --no-dev --optimize-autoloader
+npm ci && npm run build
+php artisan migrate --force
+php artisan optimize:clear && php artisan optimize
+php artisan queue:restart
+```
+
+Wajib di server: cron `* * * * * php artisan schedule:run` dan worker `php artisan queue:work`. Folder `public/build` tidak disimpan di git, jadi selalu build saat deploy.
+
+## Dokumentasi
+
+Lihat folder [`docs/`](docs): `PRD.md`, `Architecture.md`, `Database.md`, `Design.md`.
