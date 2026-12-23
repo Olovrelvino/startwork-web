@@ -613,6 +613,40 @@
         @apply border-rose-200 bg-rose-50 text-rose-700;
     }
 
+    .article-editor-richtext {
+        @apply cursor-text border border-slate-300 px-3 py-2;
+    }
+
+    .article-editor-richtext:focus {
+        outline: none;
+        border-color: var(--admin-focus);
+        box-shadow: 0 0 0 1px var(--admin-focus);
+    }
+
+    /* Tailwind's preflight strips list-style and padding from ul/ol by default, so without this
+       a bullet/numbered list here has no visible marker or indent even once the tags are correct. */
+    .article-editor-richtext ul,
+    .article-editor-richtext ol {
+        @apply my-1 space-y-1 pl-6;
+    }
+
+    .article-editor-richtext ul {
+        list-style: disc;
+    }
+
+    .article-editor-richtext ol {
+        list-style: decimal;
+    }
+
+    /* Show existing hyperlinks inside the paragraph editor in the StartWork brand colour
+       (default UA blue otherwise), so the admin can see at a glance what is linked. */
+    .article-editor-richtext a {
+        color: var(--jobseeker-primary);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        cursor: pointer;
+    }
+
     .article-editor-block {
         @apply scroll-mt-32 rounded-lg border border-slate-200 bg-slate-50 p-4;
     }
@@ -688,6 +722,27 @@
 
     .article-body figcaption {
         @apply mt-2 text-sm text-slate-500;
+    }
+
+    .article-body ul,
+    .article-body ol {
+        @apply mb-6 space-y-2 pl-6;
+    }
+
+    .article-body ul {
+        list-style: disc;
+    }
+
+    .article-body ol {
+        list-style: decimal;
+    }
+
+    .article-body li {
+        @apply pl-1.5;
+    }
+
+    .article-body li::marker {
+        color: var(--jobseeker-accent, #B85B12);
     }
 
     .article-table-scroll {

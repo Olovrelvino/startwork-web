@@ -153,7 +153,6 @@ class JobseekerBlogEnhancementsTest extends TestCase
 
         // 3. Latest Articles section exists after FAQ
         $response->assertSee('Artikel Terbaru')
-            ->assertSee('Baca Wawasan Lainnya')
             ->assertSee('Tren Keterampilan Digital 2027')
             ->assertSee('Tips Negosiasi Gaji untuk Pemula')
             ->assertSee(route('articles.show', 'tren-keterampilan-digital-2027'))

@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="session-user-id" content="{{ auth()->id() }}" data-role="{{ auth()->user()->role }}">
+    @if (session('success'))
+        <meta name="admin-flash-success" content="{{ session('success') }}">
+    @endif
     <title>@yield('title', 'Admin Internal') · Start Work</title>
     <link rel="icon" type="image/png" href="{{ asset('images/asset/Logo Start Work favicon.png') }}">
     <link rel="preconnect" href="https://fonts.bunny.net">
@@ -20,14 +23,14 @@
             <x-admin.topbar />
             <main id="main-content" class="flex-1 flex flex-col p-0 lg:p-2 lg:pl-0">
                 <div class="admin-sheet flex-1 min-h-[calc(100vh-4rem)] lg:min-h-[calc(100vh-5rem)] px-4 pb-12 pt-7 sm:px-6 lg:px-8 lg:pt-8">
-                    <div id="admin-feedback" aria-live="polite" class="mb-5 hidden"></div>
-                    @if (session('success'))
-                        <x-admin.notice type="success" :message="session('success')" />
-                    @endif
                     @yield('content')
                 </div>
             </main>
         </div>
+    </div>
+    <div id="admin-feedback" aria-live="polite" class="fixed bottom-4 right-4 z-[70] hidden max-w-sm items-center gap-3 rounded-lg border bg-white px-4 py-3 text-sm shadow-lg sm:bottom-6 sm:right-6">
+        <span data-toast-icon aria-hidden="true" class="grid h-6 w-6 shrink-0 place-items-center rounded-full font-bold"></span>
+        <span data-toast-message></span>
     </div>
 </body>
 </html>

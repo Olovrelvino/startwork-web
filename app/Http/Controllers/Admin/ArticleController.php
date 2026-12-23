@@ -22,14 +22,17 @@ class ArticleController extends Controller
 
     public function create(): View
     {
-        return view('admin.articles.create');
+        $authors = DB::table('authors')->orderBy('name')->get();
+
+        return view('admin.articles.create', compact('authors'));
     }
 
     public function edit(string $id): View
     {
         $article = DB::table('articles')->where('id', $id)->first();
         abort_if($article === null, 404);
+        $authors = DB::table('authors')->orderBy('name')->get();
 
-        return view('admin.articles.edit', compact('article'));
+        return view('admin.articles.edit', compact('article', 'authors'));
     }
 }

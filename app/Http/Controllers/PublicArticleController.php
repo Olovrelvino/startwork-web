@@ -42,11 +42,12 @@ class PublicArticleController extends Controller
 
     public function show(string $slug): View
     {
-        $article = DB::table('articles')->join('users', 'articles.author_id', '=', 'users.id')
-            ->where('articles.slug', $slug)->where('articles.status', 'published')
-            ->select('articles.id', 'articles.slug', 'articles.title', 'articles.excerpt', 'articles.content', 'articles.body_json', 'articles.faq_json', 'articles.cover_image', 'articles.published_at', 'users.full_name as author_name')
+        $article = DB::table('articles')
+            ->where('slug', $slug)->where('status', 'published')
+            ->select('id', 'slug', 'title', 'excerpt', 'content', 'body_json', 'faq_json', 'cover_image', 'published_at', 'author_name', 'tags')
             ->first();
         abort_if($article === null, 404);
+        $tags = is_array($decodedTags = json_decode((string) $article->tags, true)) ? $decodedTags : [];
         $article->cover_url = $this->coverPath($article->cover_image) ? route('articles.cover', $slug) : null;
         $article->rendered_body = $article->body_json ? ArticleDocument::render($article->body_json, $slug) : null;
 
@@ -83,6 +84,10 @@ class PublicArticleController extends Controller
                 }
             }
         }
+
+        $plainText = trim(strip_tags($article->rendered_body ?: (string) $article->content));
+        $wordCount = $plainText === '' ? 0 : str_word_count($plainText);
+        $readingMinutes = max(1, (int) ceil($wordCount / 200));
 
         $faqs = [];
         if (! empty($article->faq_json)) {
@@ -127,7 +132,7 @@ class PublicArticleController extends Controller
             ->select('id', 'slug', 'title', 'excerpt', 'cover_image', 'published_at')
             ->orderByDesc('published_at')
             ->orderByDesc('id')
-            ->limit(3)
+            ->limit(4)
             ->get();
 
         $latestArticles->transform(function (object $item): object {
@@ -136,7 +141,7 @@ class PublicArticleController extends Controller
             return $item;
         });
 
-        return view('articles.show', compact('article', 'headings', 'faqs', 'latestArticles'));
+        return view('articles.show', compact('article', 'headings', 'faqs', 'latestArticles', 'wordCount', 'readingMinutes', 'tags'));
     }
 
     public function image(string $slug, string $image): StreamedResponse

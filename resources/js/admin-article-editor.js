@@ -160,6 +160,74 @@ if (adminArticleForm) {
     initArticleFaqManager(adminArticleForm);
 }
 
+// 1b. Tags Chip Input for Article Create and Edit
+function initArticleTagsManager(form) {
+    const container = form?.querySelector('[data-article-tags]');
+    if (!container) return;
+
+    const jsonInput = container.querySelector('[data-tags-json]');
+    const chipsElement = container.querySelector('[data-tags-chips]');
+    const draftInput = container.querySelector('[data-tags-draft]');
+
+    let tags = [];
+    try {
+        const parsed = JSON.parse(jsonInput?.value || '[]');
+        if (Array.isArray(parsed)) tags = parsed.filter((tag) => typeof tag === 'string');
+    } catch {
+        tags = [];
+    }
+
+    const syncJson = () => {
+        if (jsonInput) jsonInput.value = tags.length > 0 ? JSON.stringify(tags) : '';
+    };
+
+    const render = () => {
+        chipsElement.querySelectorAll('[data-tag-chip]').forEach((chip) => chip.remove());
+        tags.forEach((tag, index) => {
+            const chip = document.createElement('span');
+            chip.dataset.tagChip = '';
+            chip.className = 'inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-700';
+
+            const label = document.createElement('span');
+            label.textContent = tag;
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'text-slate-400 hover:text-rose-600';
+            removeBtn.setAttribute('aria-label', `Hapus tag ${tag}`);
+            removeBtn.textContent = '✕';
+            removeBtn.addEventListener('click', () => {
+                tags.splice(index, 1);
+                syncJson();
+                render();
+            });
+
+            chip.append(label, removeBtn);
+            chipsElement.insertBefore(chip, draftInput);
+        });
+    };
+
+    draftInput?.addEventListener('keydown', (event) => {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        const value = draftInput.value.trim();
+        draftInput.value = '';
+        if (value === '' || tags.length >= 15 || tags.includes(value)) return;
+        tags.push(value);
+        syncJson();
+        render();
+    });
+
+    form.addEventListener('submit', () => syncJson());
+
+    syncJson();
+    render();
+}
+
+if (adminArticleForm) {
+    initArticleTagsManager(adminArticleForm);
+}
+
 // 2. Article Block Editor & Hyperlink Tool
 if (editor) {
     const form = editor.closest('form');
@@ -168,7 +236,11 @@ if (editor) {
     const blocksElement = editor.querySelector('[data-editor-blocks]');
     const status = editor.querySelector('[data-editor-status]');
     const fileInput = editor.querySelector('[data-editor-image-file]');
-    const articleId = editor.dataset.articleId;
+    // When creating a new article, images are staged under a client-generated id; the server
+    // reuses it as the article's real id on save, so the already-uploaded files stay linked.
+    const newIdInput = form.querySelector('[data-editor-new-id]');
+    if (newIdInput && !newIdInput.value) newIdInput.value = crypto.randomUUID();
+    const articleId = editor.dataset.articleId || newIdInput?.value;
 
     // Hyperlink Dialog Elements
     const linkDialog = editor.querySelector('[data-link-dialog]');
@@ -181,6 +253,8 @@ if (editor) {
 
     let linkTargetField = null;
     let linkTargetBlock = null;
+    let linkTargetRange = null;
+    let linkTargetAnchor = null;
 
     let activeIndex = -1;
     let blocks;
@@ -201,6 +275,99 @@ if (editor) {
         return node;
     };
 
+    // Rich text fields show real bold/italic/underline/links/lists; the stored block.text stays
+    // the same lightweight markup (**bold**, *italic*, __underline__, [label](url), "- "/"1. " lines)
+    // ArticleDocument renders, so no backend change is needed to support any of this.
+    const escapeHtml = (text) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+    const inlineMarkdownToHtml = (text) => escapeHtml(text)
+        .replace(/\*\*(.+?)\*\*/gs, '<strong>$1</strong>')
+        .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+        .replace(/__(.+?)__/gs, '<u>$1</u>')
+        .replace(/\[([^\]]+)\]\(((?:https?:\/\/|\/|mailto:)(?:[^\s()]+|\([^\s()]*\))+)\)/g, '<a href="$2">$1</a>');
+
+    // A line starting with "- "/"* "/"• " or "1. "/"1) " (e.g. pasted from another document)
+    // becomes part of an indented <ul>/<ol>; everything else stays one <div> per line. Each line
+    // is its own block (not <br>-joined text) so the browser's native list commands, which only
+    // operate on block boundaries, have something to convert when Bullet/Nomor List is clicked.
+    const markdownToEditorHtml = (text) => {
+        const lines = (text || '').split(/\r\n|\r|\n/);
+        let html = '';
+        let mode = null; // null|'p'|'ul'|'ol'
+        let buffer = [];
+        const flush = () => {
+            if (buffer.length === 0) return;
+            html += mode === 'p'
+                ? buffer.map((line) => `<div>${inlineMarkdownToHtml(line) || '<br>'}</div>`).join('')
+                : `<${mode}>${buffer.map((item) => `<li>${inlineMarkdownToHtml(item)}</li>`).join('')}</${mode}>`;
+            buffer = [];
+        };
+        lines.forEach((line) => {
+            const trimmed = line.trim();
+            const bullet = trimmed.match(/^[-*•]\s+(.+)$/);
+            const numbered = trimmed.match(/^\d+[.)]\s+(.+)$/);
+            if (bullet) {
+                if (mode !== 'ul') { flush(); mode = 'ul'; }
+                buffer.push(bullet[1]);
+            } else if (numbered) {
+                if (mode !== 'ol') { flush(); mode = 'ol'; }
+                buffer.push(numbered[1]);
+            } else {
+                if (mode !== 'p') { flush(); mode = 'p'; }
+                buffer.push(line);
+            }
+        });
+        flush();
+
+        return html;
+    };
+
+    // Tags whose text must never leak into the output when walking pasted clipboard HTML
+    // (e.g. Word/Google Docs wrap pasted content in a <style> block of raw CSS source).
+    const ignoredTags = new Set(['script', 'style', 'head', 'meta', 'link', 'title']);
+
+    const editorHtmlToMarkdown = (root) => {
+        const walk = (node) => {
+            let out = '';
+            node.childNodes.forEach((child) => {
+                if (child.nodeType === Node.TEXT_NODE) {
+                    out += child.textContent;
+                    return;
+                }
+                if (child.nodeType !== Node.ELEMENT_NODE) return;
+                const tag = child.tagName.toLowerCase();
+                if (ignoredTags.has(tag)) return;
+                if (tag === 'ul' || tag === 'ol') {
+                    const items = [...child.children].filter((c) => c.tagName === 'LI')
+                        .map((li, i) => (tag === 'ol' ? `${i + 1}. ` : '- ') + walk(li).trim());
+                    out += (out !== '' ? '\n' : '') + items.join('\n');
+                    return;
+                }
+                const inner = walk(child);
+                if (tag === 'br') out += '\n';
+                else if (tag === 'div' || tag === 'p') {
+                    // A lone <br> inside a div/p is just how browsers mark an empty line; the
+                    // div boundary itself already accounts for that line break below.
+                    const isBlankLine = child.childNodes.length === 1 && child.firstChild.nodeType === Node.ELEMENT_NODE
+                        && child.firstChild.tagName === 'BR';
+                    out += (out !== '' ? '\n' : '') + (isBlankLine ? '' : inner);
+                }
+                else if ((tag === 'strong' || tag === 'b') && inner.trim() !== '') out += `**${inner}**`;
+                else if ((tag === 'em' || tag === 'i') && inner.trim() !== '') out += `*${inner}*`;
+                else if (tag === 'u' && inner.trim() !== '') out += `__${inner}__`;
+                else if (tag === 'a') out += `[${inner}](${child.getAttribute('href') || ''})`;
+                else out += inner;
+            });
+            return out;
+        };
+
+        return walk(root);
+    };
+
+    // Enter always starts a new <div> (Firefox otherwise defaults to <br>): the Bullet/Nomor List
+    // commands below only know how to convert block elements, not a flat run of <br>-joined text.
+    document.execCommand('defaultParagraphSeparator', false, 'div');
+
     const iconPaths = {
         up: 'M12 19V5m-6 6 6-6 6 6',
         down: 'M12 5v14m-6-6 6 6 6-6',
@@ -210,6 +377,11 @@ if (editor) {
         table: 'M3 4h18v16H3zM3 10h18M3 15h18M9 4v16M15 4v16',
         image: 'M3 4h18v16H3zM6 17l5-5 3 3 3-3 4 4M8 8h.01',
         link: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+        bold: 'M6 4h8a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6zM6 12h9a4 4 0 0 1 4 4 4 4 0 0 1-4 4H6z',
+        italic: 'M19 4h-9M14 20H5M15 4 9 20',
+        underline: 'M6 3v7a6 6 0 0 0 12 0V3M4 21h16',
+        'bullet-list': 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
+        'number-list': 'M10 6h11M10 12h11M10 18h11M4 6h1v4M4 10h2M6 18H4c0-1 2-2 2-3s-1-1.5-2-1',
     };
 
     const icon = (name) => {
@@ -228,7 +400,7 @@ if (editor) {
         return svg;
     };
 
-    const button = (label, action, disabled = false, iconName = null) => {
+    const button = (label, action, disabled = false, iconName = null, preserveSelection = false) => {
         const control = element('button', iconName ? 'article-editor-icon-button' : 'admin-button-quiet', iconName ? undefined : label);
         control.type = 'button';
         control.disabled = disabled;
@@ -238,6 +410,8 @@ if (editor) {
             control.title = label;
             if (iconName === 'trash') control.classList.add('article-editor-icon-button--danger');
         }
+        // Keeps the rich text field's selection intact so Bold/Italic/Underline/Link apply to it, not an empty caret.
+        if (preserveSelection) control.addEventListener('mousedown', (event) => event.preventDefault());
         control.addEventListener('click', action);
         return control;
     };
@@ -251,54 +425,63 @@ if (editor) {
         return control;
     };
 
+    const normalizeUrl = (url) => {
+        const trimmed = url.trim();
+        if (!trimmed.startsWith('http://') && !trimmed.startsWith('https://') && !trimmed.startsWith('/') && !trimmed.startsWith('mailto:')) {
+            return 'https://' + trimmed;
+        }
+        return trimmed;
+    };
+
+    const findAnchorAncestor = (node, field) => {
+        let el = node?.nodeType === Node.TEXT_NODE ? node.parentNode : node;
+        while (el && el !== field) {
+            if (el.tagName === 'A') return el;
+            el = el.parentNode;
+        }
+        return null;
+    };
+
+    const applyLink = (label, url) => {
+        if (linkTargetAnchor) {
+            linkTargetAnchor.textContent = label;
+            linkTargetAnchor.setAttribute('href', url);
+        } else {
+            const a = document.createElement('a');
+            a.href = url;
+            a.textContent = label;
+            if (linkTargetRange) {
+                linkTargetRange.deleteContents();
+                linkTargetRange.insertNode(a);
+            } else {
+                linkTargetField?.append(a);
+            }
+        }
+        if (linkTargetField && linkTargetBlock) linkTargetBlock.text = editorHtmlToMarkdown(linkTargetField);
+    };
+
     const handleHyperlink = (field, block) => {
         linkTargetField = field;
         linkTargetBlock = block;
-        const text = field.value;
-        const start = field.selectionStart ?? 0;
-        const end = field.selectionEnd ?? 0;
+        const selection = window.getSelection();
+        const range = selection?.rangeCount && field.contains(selection.getRangeAt(0).commonAncestorContainer)
+            ? selection.getRangeAt(0) : null;
+        linkTargetRange = range ? range.cloneRange() : null;
+        linkTargetAnchor = range ? findAnchorAncestor(range.commonAncestorContainer, field) : null;
+        const selectedText = range ? range.toString().trim() : '';
 
-        // Check if cursor/selection intersects an existing markdown link [label](url)
-        const regex = /\[([^\]]+)\]\(([^)]+)\)/g;
-        let match;
-        let existing = null;
-        while ((match = regex.exec(text)) !== null) {
-            const mStart = match.index;
-            const mEnd = match.index + match[0].length;
-            if ((start >= mStart && start <= mEnd) || (end >= mStart && end <= mEnd) || (start <= mStart && end >= mEnd)) {
-                existing = {
-                    full: match[0],
-                    label: match[1],
-                    url: match[2],
-                    start: mStart,
-                    end: mEnd,
-                };
-                break;
-            }
-        }
-
-        const selectedText = text.substring(start, end).trim();
-
-        if (existing) {
+        if (linkTargetAnchor) {
             if (linkDialogTitle) linkDialogTitle.textContent = 'Edit Hyperlink';
-            if (linkTextInput) linkTextInput.value = existing.label;
-            if (linkUrlInput) linkUrlInput.value = existing.url;
+            if (linkTextInput) linkTextInput.value = linkTargetAnchor.textContent;
+            if (linkUrlInput) linkUrlInput.value = linkTargetAnchor.getAttribute('href') || '';
             linkDeleteBtn?.classList.remove('hidden');
-            if (linkDialog) {
-                linkDialog.dataset.mode = 'edit';
-                linkDialog.dataset.start = String(existing.start);
-                linkDialog.dataset.end = String(existing.end);
-            }
+            if (linkDialog) linkDialog.dataset.mode = 'edit';
         } else {
             if (linkDialogTitle) linkDialogTitle.textContent = 'Tambah Hyperlink';
             if (linkTextInput) linkTextInput.value = selectedText;
             if (linkUrlInput) linkUrlInput.value = '';
             linkDeleteBtn?.classList.add('hidden');
-            if (linkDialog) {
-                linkDialog.dataset.mode = 'add';
-                linkDialog.dataset.start = String(start);
-                linkDialog.dataset.end = String(end);
-            }
+            if (linkDialog) linkDialog.dataset.mode = 'add';
         }
 
         if (linkDialog && typeof linkDialog.showModal === 'function') {
@@ -309,27 +492,17 @@ if (editor) {
                 linkTextInput?.focus();
             }
         } else {
-            const defaultText = selectedText || (existing ? existing.label : '');
+            const defaultText = selectedText || (linkTargetAnchor ? linkTargetAnchor.textContent : '');
             const label = window.prompt('Teks Tautan:', defaultText);
             if (!label) return;
-            const url = window.prompt('URL Tautan:', existing ? existing.url : 'https://');
-            if (url) {
-                let safeUrl = url.trim();
-                if (!safeUrl.startsWith('http://') && !safeUrl.startsWith('https://') && !safeUrl.startsWith('/') && !safeUrl.startsWith('mailto:')) {
-                    safeUrl = 'https://' + safeUrl;
-                }
-                const replacement = `[${label.trim()}](${safeUrl})`;
-                const rStart = existing ? existing.start : start;
-                const rEnd = existing ? existing.end : end;
-                field.setRangeText(replacement, rStart, rEnd, 'select');
-                block.text = field.value;
-            }
+            const url = window.prompt('URL Tautan:', linkTargetAnchor ? linkTargetAnchor.getAttribute('href') : 'https://');
+            if (url) applyLink(label.trim(), normalizeUrl(url));
         }
     };
 
     linkSaveBtn?.addEventListener('click', () => {
         const label = linkTextInput?.value.trim() || '';
-        let url = linkUrlInput?.value.trim() || '';
+        const url = linkUrlInput?.value.trim() || '';
         if (!label) {
             linkTextInput?.focus();
             return;
@@ -338,29 +511,15 @@ if (editor) {
             linkUrlInput?.focus();
             return;
         }
-        if (!url.startsWith('http://') && !url.startsWith('https://') && !url.startsWith('/') && !url.startsWith('mailto:')) {
-            url = 'https://' + url;
-        }
-        const start = Number(linkDialog?.dataset.start || 0);
-        const end = Number(linkDialog?.dataset.end || 0);
-        const replacement = `[${label}](${url})`;
-        if (linkTargetField) {
-            linkTargetField.setRangeText(replacement, start, end, 'select');
-            if (linkTargetBlock) linkTargetBlock.text = linkTargetField.value;
-            linkTargetField.dispatchEvent(new Event('input'));
-        }
+        applyLink(label, normalizeUrl(url));
         linkDialog?.close();
         linkTargetField?.focus();
     });
 
     linkDeleteBtn?.addEventListener('click', () => {
-        const start = Number(linkDialog?.dataset.start || 0);
-        const end = Number(linkDialog?.dataset.end || 0);
-        const label = linkTextInput?.value.trim() || '';
-        if (linkTargetField) {
-            linkTargetField.setRangeText(label, start, end, 'select');
-            if (linkTargetBlock) linkTargetBlock.text = linkTargetField.value;
-            linkTargetField.dispatchEvent(new Event('input'));
+        if (linkTargetAnchor) {
+            linkTargetAnchor.replaceWith(document.createTextNode(linkTargetAnchor.textContent));
+            if (linkTargetField && linkTargetBlock) linkTargetBlock.text = editorHtmlToMarkdown(linkTargetField);
         }
         linkDialog?.close();
         linkTargetField?.focus();
@@ -372,6 +531,57 @@ if (editor) {
             linkTargetField?.focus();
         });
     });
+
+    // document.execCommand is deprecated but still the simplest way to toggle bold/italic/underline
+    // on the current selection inside a contenteditable field across current browsers.
+    const applyFormat = (field, block, command) => {
+        field.focus();
+        document.execCommand(command);
+        block.text = editorHtmlToMarkdown(field);
+    };
+
+    // execCommand('insertUnorderedList'/'insertOrderedList') is unreliable across browsers once the
+    // field mixes plain <div> lines with other markup, so bullet/numbered lists are toggled by hand:
+    // every top-level <div>/<li> line the selection touches becomes one <ul>/<ol>, or back again.
+    const toggleList = (field, block, style) => {
+        field.focus();
+        const selection = window.getSelection();
+        const range = selection?.rangeCount && field.contains(selection.getRangeAt(0).commonAncestorContainer)
+            ? selection.getRangeAt(0) : null;
+        const topLevel = [...field.childNodes];
+        const touched = (range ? topLevel.filter((node) => range.intersectsNode(node)) : topLevel.slice(0, 1))
+            .filter((node) => node.nodeType === Node.ELEMENT_NODE || node.nodeType === Node.TEXT_NODE);
+        if (touched.length === 0) return;
+
+        const tag = style === 'number' ? 'OL' : 'UL';
+        const alreadyList = touched.every((node) => node.nodeType === Node.ELEMENT_NODE && node.tagName === tag);
+
+        if (alreadyList) {
+            touched.forEach((node) => {
+                [...node.children].forEach((li) => {
+                    const div = document.createElement('div');
+                    div.append(...li.childNodes);
+                    node.before(div);
+                });
+                node.remove();
+            });
+        } else {
+            const list = document.createElement(tag.toLowerCase());
+            touched.forEach((node) => {
+                if (node.nodeType === Node.ELEMENT_NODE && (node.tagName === 'UL' || node.tagName === 'OL')) {
+                    list.append(...node.children);
+                } else {
+                    const li = document.createElement('li');
+                    li.append(...(node.nodeType === Node.ELEMENT_NODE ? node.childNodes : [node.cloneNode(true)]));
+                    list.append(li);
+                }
+            });
+            touched[0].before(list);
+            touched.forEach((node) => node.remove());
+        }
+
+        block.text = editorHtmlToMarkdown(field);
+    };
 
     const refresh = (focusIndex = null) => {
         blocksElement.replaceChildren();
@@ -390,14 +600,48 @@ if (editor) {
 
             let field = null;
             if (block.type === 'paragraph' || block.type === 'heading') {
-                field = element('textarea', 'admin-input');
-                field.rows = block.type === 'paragraph' ? 4 : 2;
-                field.value = block.text;
+                field = element('div', 'admin-input article-editor-richtext');
+                field.contentEditable = 'true';
+                field.setAttribute('role', 'textbox');
+                field.setAttribute('aria-multiline', 'true');
+                field.dataset.richField = '';
+                field.style.minHeight = block.type === 'paragraph' ? '6rem' : '3rem';
+                field.innerHTML = markdownToEditorHtml(block.text);
                 field.setAttribute('aria-label', names[block.type] + ' ' + (index + 1));
-                field.addEventListener('input', () => { block.text = field.value; });
+                field.addEventListener('input', () => { block.text = editorHtmlToMarkdown(field); });
+                if (block.type === 'paragraph') {
+                    // Pasted text (e.g. from another document) keeps its bullet/numbered lines
+                    // indented instead of landing as flat text; other formatting stays intact too.
+                    field.addEventListener('paste', (event) => {
+                        const html = event.clipboardData?.getData('text/html');
+                        let markdown;
+                        if (html) {
+                            // Rich sources (Word, Google Docs, another article) carry real <ul>/<li>
+                            // markup here, not in text/plain. Parsing is inert (no scripts run) and
+                            // only text/known tags ever come back out via editorHtmlToMarkdown.
+                            markdown = editorHtmlToMarkdown(new DOMParser().parseFromString(html, 'text/html').body);
+                        } else {
+                            markdown = event.clipboardData?.getData('text/plain') || '';
+                        }
+                        event.preventDefault();
+                        document.execCommand('insertHTML', false, markdownToEditorHtml(markdown));
+                        block.text = editorHtmlToMarkdown(field);
+                    });
+                }
 
                 actions.append(
-                    button('Hyperlink teks pada blok ' + (index + 1), () => handleHyperlink(field, block), false, 'link'),
+                    button('Tebal pada blok ' + (index + 1), () => applyFormat(field, block, 'bold'), false, 'bold', true),
+                    button('Miring pada blok ' + (index + 1), () => applyFormat(field, block, 'italic'), false, 'italic', true),
+                    button('Garis bawah pada blok ' + (index + 1), () => applyFormat(field, block, 'underline'), false, 'underline', true),
+                );
+                if (block.type === 'paragraph') {
+                    actions.append(
+                        button('Bullet list pada blok ' + (index + 1), () => toggleList(field, block, 'bullet'), false, 'bullet-list', true),
+                        button('Nomor list pada blok ' + (index + 1), () => toggleList(field, block, 'number'), false, 'number-list', true),
+                    );
+                }
+                actions.append(
+                    button('Hyperlink teks pada blok ' + (index + 1), () => handleHyperlink(field, block), false, 'link', true),
                 );
             }
 
@@ -467,7 +711,7 @@ if (editor) {
             blocksElement.append(section);
         });
         if (focusIndex !== null) {
-            const field = blocksElement.children[focusIndex]?.querySelector('textarea, input')
+            const field = blocksElement.children[focusIndex]?.querySelector('[data-rich-field], input')
                 || blocksElement.children[focusIndex]?.querySelector('button');
             field?.focus();
             blocksElement.children[focusIndex]?.scrollIntoView({ block: 'center' });
@@ -504,23 +748,33 @@ if (editor) {
         });
     });
 
+    // Plain click on a link opens it (Ctrl/Cmd+click too); a drag-selection is
+    // left alone so links stay editable via the toolbar dialog.
+    blocksElement.addEventListener('click', (e) => {
+        const anchor = e.target.closest('a[href]');
+        if (!anchor || !blocksElement.contains(anchor)) return;
+        if (!window.getSelection()?.isCollapsed) return;
+        e.preventDefault();
+        window.open(anchor.href, '_blank', 'noopener,noreferrer');
+    });
+
     const formatLinkBtn = editor.querySelector('[data-format="link"]');
     if (formatLinkBtn) {
         formatLinkBtn.prepend(icon('link'));
         formatLinkBtn.addEventListener('click', () => {
             const targetSection = activeIndex >= 0 ? blocksElement.children[activeIndex] : null;
-            const field = targetSection?.querySelector('textarea');
+            const field = targetSection?.querySelector('[data-rich-field]');
             const block = activeIndex >= 0 ? blocks[activeIndex] : null;
             if (field && block && (block.type === 'paragraph' || block.type === 'heading')) {
                 handleHyperlink(field, block);
             } else {
-                const firstTextField = blocksElement.querySelector('textarea');
+                const firstTextField = blocksElement.querySelector('[data-rich-field]');
                 const firstBlock = blocks.find((b) => b.type === 'paragraph' || b.type === 'heading');
                 if (firstTextField && firstBlock) {
                     handleHyperlink(firstTextField, firstBlock);
                 } else {
                     add({ type: 'paragraph', text: '' });
-                    const newField = blocksElement.children[activeIndex]?.querySelector('textarea');
+                    const newField = blocksElement.children[activeIndex]?.querySelector('[data-rich-field]');
                     if (newField) handleHyperlink(newField, blocks[activeIndex]);
                 }
             }
@@ -530,8 +784,8 @@ if (editor) {
     fileInput?.addEventListener('change', async () => {
         const file = fileInput.files?.[0];
         if (!file) return;
-        if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 2 * 1024 * 1024) {
-            status.textContent = 'Pilih JPG atau PNG dengan ukuran maksimal 2 MB.';
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 8 * 1024 * 1024) {
+            status.textContent = 'Pilih gambar JPG, PNG, atau WebP dengan ukuran maksimal 8 MB.';
             fileInput.value = '';
             return;
         }

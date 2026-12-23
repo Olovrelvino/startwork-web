@@ -715,17 +715,9 @@ Route::middleware(['web', 'auth'])->group(function () {
 // Daftar Artikel Publik (Hanya yang berstatus 'published' - PRD 4.3)
 Route::get('/articles', function () {
     $articles = DB::table('articles')
-        ->join('users', 'articles.author_id', '=', 'users.id')
-        ->where('articles.status', 'published')
-        ->select(
-            'articles.id',
-            'articles.title',
-            'articles.cover_image',
-            'articles.content',
-            'articles.published_at',
-            'users.full_name as author_name'
-        )
-        ->orderBy('articles.published_at', 'desc')
+        ->where('status', 'published')
+        ->select('id', 'title', 'cover_image', 'content', 'published_at', 'author_name')
+        ->orderBy('published_at', 'desc')
         ->get();
 
     return response()->json([
@@ -737,10 +729,8 @@ Route::get('/articles', function () {
 // Detail Artikel
 Route::get('/articles/{id}', function (string $id) {
     $article = DB::table('articles')
-        ->join('users', 'articles.author_id', '=', 'users.id')
-        ->where('articles.id', $id)
-        ->where('articles.status', 'published')
-        ->select('articles.*', 'users.full_name as author_name')
+        ->where('id', $id)
+        ->where('status', 'published')
         ->first();
 
     abort_if(! $article, 404, 'Artikel tidak ditemukan');

@@ -11,9 +11,9 @@ use RuntimeException;
 class WebpImage
 {
     /** @return array<int, string> */
-    public static function rules(): array
+    public static function rules(int $maxKilobytes = 2048): array
     {
-        return ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:2048'];
+        return ['file', 'image', 'mimes:jpg,jpeg,png,webp', 'extensions:jpg,jpeg,png,webp', 'max:'.$maxKilobytes];
     }
 
     public static function store(

@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('title', 'Buat Lowongan')
-@section('section_label', 'Lowongan Kerja / Baru')
+@section('section_label', 'Lowongan Kerja > Baru')
 
 @section('content')
     <x-admin.page-header title="Buat lowongan" :back="$selectedCompany ? route('admin.companies.show', $selectedCompany->id) : route('admin.job-posts.index')" :description="$selectedCompany ? 'Lowongan baru untuk '.$selectedCompany->name.'.' : 'Pilih perusahaan milik admin, lalu lengkapi informasi yang akan ditampilkan kepada pencari kerja.'" />

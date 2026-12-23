@@ -1,16 +1,30 @@
 import './admin-article-editor.js';
 
+// Toast fixed at the bottom-right corner for every success/error message, success or
+// failure alike, instead of a banner at the top of the page.
 const feedback = document.querySelector('#admin-feedback');
+let feedbackTimer;
 
 function showFeedback(message, type = 'error') {
     if (!feedback) return;
+    clearTimeout(feedbackTimer);
 
-    feedback.className = type === 'success'
-        ? 'mb-6 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900'
-        : 'mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900';
-    feedback.setAttribute('role', type === 'error' ? 'alert' : 'status');
-    feedback.textContent = message;
-    feedback.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const success = type === 'success';
+    feedback.className = `fixed bottom-4 right-4 z-[70] flex max-w-sm items-center gap-3 rounded-lg border bg-white px-4 py-3 text-sm shadow-lg sm:bottom-6 sm:right-6 ${success ? 'border-emerald-300 text-emerald-900' : 'border-rose-300 text-rose-900'}`;
+    feedback.querySelector('[data-toast-icon]').className = `grid h-6 w-6 shrink-0 place-items-center rounded-full font-bold ${success ? 'bg-emerald-100' : 'bg-rose-100'}`;
+    feedback.querySelector('[data-toast-icon]').textContent = success ? '✓' : '!';
+    feedback.querySelector('[data-toast-message]').textContent = message;
+    feedback.setAttribute('role', success ? 'status' : 'alert');
+    feedback.setAttribute('aria-live', success ? 'polite' : 'assertive');
+    feedbackTimer = setTimeout(() => feedback.classList.add('hidden'), success ? 5000 : 8000);
+}
+
+// Server error messages can carry the full raw SQL query (e.g. "... (SQL: insert into ...)")
+// or a stack trace when APP_DEBUG is on; keep only the relevant lead-in so the toast stays short.
+function shortErrorMessage(message, status) {
+    if (!message) return `Permintaan gagal (${status}). Periksa data dan coba lagi.`;
+    const trimmed = message.split(/\s*\((?:Connection|SQL):/)[0].trim();
+    return trimmed.length > 160 ? trimmed.slice(0, 157) + '...' : trimmed;
 }
 
 function offerLoginLink() {
@@ -19,7 +33,7 @@ function offerLoginLink() {
     link.href = '/login';
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
-    link.className = 'ml-2 font-semibold underline underline-offset-2';
+    link.className = 'ml-2 shrink-0 font-semibold underline underline-offset-2';
     link.textContent = 'Buka login';
     feedback.append(link);
 }
@@ -29,6 +43,9 @@ if (lastMessage) {
     sessionStorage.removeItem('admin-success-message');
     showFeedback(lastMessage, 'success');
 }
+
+const flashSuccess = document.querySelector('meta[name="admin-flash-success"]')?.content;
+if (flashSuccess) showFeedback(flashSuccess, 'success');
 
 function clearFieldErrors(form) {
     form.querySelectorAll('[data-admin-field-error]').forEach((node) => node.remove());
@@ -51,10 +68,15 @@ document.addEventListener('change', (event) => {
         preview.classList.add('hidden');
         return;
     }
-    if (!['image/jpeg', 'image/png'].includes(file.type) || file.size > 2 * 1024 * 1024) {
+    const mimeByExtension = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
+    const extensions = (input.accept || '.jpg,.jpeg,.png').split(',').map((ext) => ext.trim().toLowerCase());
+    const acceptedMimes = extensions.map((ext) => mimeByExtension[ext]).filter(Boolean);
+    const maxBytes = Number(input.dataset.maxBytes) || 2 * 1024 * 1024;
+    if (!acceptedMimes.includes(file.type) || file.size > maxBytes) {
         input.value = '';
         preview.classList.add('hidden');
-        showFeedback('Pilih gambar JPG atau PNG dengan ukuran maksimal 2 MB.');
+        const names = [...new Set(extensions.map((ext) => ext.replace('.', '').toUpperCase()))].join(', ');
+        showFeedback(`Pilih gambar ${names} dengan ukuran maksimal ${Math.round(maxBytes / (1024 * 1024))} MB.`);
         return;
     }
 
@@ -141,7 +163,7 @@ document.addEventListener('submit', async (event) => {
                 showFeedback('Sesi login tidak aktif. Masuk kembali sebelum melanjutkan.');
                 offerLoginLink();
             } else {
-                showFeedback(result.message || `Permintaan gagal (${response.status}). Periksa data dan coba lagi.`);
+                showFeedback(shortErrorMessage(result.message, response.status));
             }
             return;
         }

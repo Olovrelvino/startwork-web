@@ -42,7 +42,7 @@
         <div class="min-w-0 flex-1 flex flex-col min-h-screen" :inert="menuOpen && !desktop">
             <header class="flex min-h-16 flex-wrap items-center gap-3 border-b border-[#D8E2E7] bg-white px-4 py-2 sm:px-6 lg:px-8">
                 <button x-ref="menuButton" type="button" class="flex h-11 w-11 items-center justify-center rounded-lg text-[#17394B] lg:hidden" @click="menuOpen = true; $nextTick(() => $refs.closeMenu.focus())" aria-label="Buka menu" aria-controls="employer-menu" :aria-expanded="menuOpen.toString()"><svg aria-hidden="true" class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h16" /></svg></button>
-                <span class="hidden min-w-0 flex-1 truncate text-sm text-slate-600 sm:block">Start Work / @yield('section_label', 'Employer')</span>
+                <span class="hidden min-w-0 flex-1 truncate text-sm text-slate-600 sm:block">Start Work &gt; @yield('section_label', 'Employer')</span>
                 <div class="ml-auto flex flex-wrap items-center justify-end gap-2 sm:gap-3">
                     <span class="hidden text-xs font-medium text-slate-500 sm:inline">Sesi Employer</span>
                     <form method="POST" action="{{ route('logout') }}">@csrf<button type="submit" class="admin-button-quiet">Keluar</button></form>

@@ -1,10 +1,10 @@
 @extends('layouts.admin')
 
-@section('title', 'Artikel / News')
-@section('section_label', 'Artikel / News')
+@section('title', 'Artikel & Berita')
+@section('section_label', 'Artikel & Berita')
 
 @section('content')
-    <x-admin.page-header title="Artikel / News" description="Kurasi artikel karier. Draf hanya muncul di panel ini; artikel terbit tersedia untuk pembaca publik.">
+    <x-admin.page-header title="Artikel & Berita" description="Kurasi artikel karier. Draf hanya muncul di panel ini; artikel terbit tersedia untuk pembaca publik.">
         <x-slot:actions><a href="{{ route('admin.articles.create') }}" class="admin-button-primary">Tulis artikel</a></x-slot:actions>
     </x-admin.page-header>
     <nav class="mb-6 flex gap-6 overflow-x-auto border-b border-slate-200" aria-label="Filter artikel">

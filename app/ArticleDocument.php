@@ -77,7 +77,7 @@ class ArticleDocument
         $lines = [];
         foreach ($blocks as $block) {
             if (isset($block['text'])) {
-                $lines[] = preg_replace('/\[([^\]]+)\]\([^)]+\)/', '$1', (string) $block['text']);
+                $lines[] = preg_replace('/\[([^\]]+)\]\((?:[^\s()]+|\([^\s()]*\))+\)/', '$1', (string) $block['text']);
             } elseif ($block['type'] === 'table') {
                 $lines[] = implode(' ', $block['headers']);
                 foreach ($block['rows'] as $row) {
@@ -115,7 +115,7 @@ class ArticleDocument
                 continue;
             }
             if (($block['type'] ?? null) === 'paragraph') {
-                $html .= '<p>'.self::renderInlineLinks(nl2br(e((string) ($block['text'] ?? '')))).'</p>';
+                $html .= self::renderParagraph((string) ($block['text'] ?? ''));
             } elseif (($block['type'] ?? null) === 'heading' && in_array($block['level'] ?? null, [2, 3], true)) {
                 $level = $block['level'];
                 $html .= "<h{$level}>".self::renderInlineLinks(e((string) ($block['text'] ?? '')))."</h{$level}>";
@@ -152,16 +152,73 @@ class ArticleDocument
         return new HtmlString($html);
     }
 
+    // A paragraph's lines are auto-detected as a bullet/numbered list (e.g. pasted from
+    // another document) and rendered as an indented <ul>/<ol>; plain lines stay a <p>.
+    public static function renderParagraph(string $text): string
+    {
+        $lines = preg_split('/\r\n|\r|\n/', $text) ?: [];
+        $html = '';
+        $mode = null; // null|'p'|'ul'|'ol'
+        $buffer = [];
+
+        $flush = function () use (&$html, &$mode, &$buffer): void {
+            if ($buffer === []) {
+                return;
+            }
+            if ($mode === 'p') {
+                $html .= '<p>'.self::renderInlineLinks(nl2br(e(implode("\n", $buffer)))).'</p>';
+            } else {
+                $html .= "<{$mode}>";
+                foreach ($buffer as $item) {
+                    $html .= '<li>'.self::renderInlineLinks(e($item)).'</li>';
+                }
+                $html .= "</{$mode}>";
+            }
+            $buffer = [];
+        };
+
+        foreach ($lines as $line) {
+            $trimmed = trim($line);
+            if (preg_match('/^[-*•]\s+(.+)$/u', $trimmed, $m)) {
+                if ($mode !== 'ul') {
+                    $flush();
+                    $mode = 'ul';
+                }
+                $buffer[] = $m[1];
+            } elseif (preg_match('/^\d+[.)]\s+(.+)$/u', $trimmed, $m)) {
+                if ($mode !== 'ol') {
+                    $flush();
+                    $mode = 'ol';
+                }
+                $buffer[] = $m[1];
+            } else {
+                if ($mode !== 'p') {
+                    $flush();
+                    $mode = 'p';
+                }
+                $buffer[] = $line;
+            }
+        }
+        $flush();
+
+        return $html;
+    }
+
     public static function renderInlineLinks(string $escapedHtml): string
     {
-        return preg_replace_callback('/\[([^\]]+)\]\(((?:https?:\/\/|\/|mailto:)[^\s\)\"\'<>]+)\)/i', function (array $matches): string {
+        // Simple inline markers applied on already-escaped text: **bold**, *italic*, __underline__.
+        $html = preg_replace('/\*\*(.+?)\*\*/s', '<strong>$1</strong>', $escapedHtml);
+        $html = preg_replace('/\*([^*\n]+)\*/', '<em>$1</em>', $html);
+        $html = preg_replace('/__(.+?)__/s', '<u>$1</u>', $html);
+
+        return preg_replace_callback('/\[([^\]]+)\]\(((?:https?:\/\/|\/|mailto:)(?:[^\s()\"\'<>]+|\([^\s()\"\'<>]*\))+)\)/i', function (array $matches): string {
             $text = $matches[1];
             $url = $matches[2];
             $isExternal = str_starts_with($url, 'http://') || str_starts_with($url, 'https://');
             $target = $isExternal ? ' target="_blank" rel="noopener noreferrer"' : '';
 
-            return '<a href="'.e($url).'"'.$target.' class="text-blue-600 underline underline-offset-2 hover:text-blue-800 focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--jobseeker-accent)]">'.$text.'</a>';
-        }, $escapedHtml);
+            return '<a href="'.e($url).'"'.$target.' class="text-[var(--jobseeker-primary)] underline underline-offset-2 hover:text-[var(--jobseeker-primary-dark)] focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--jobseeker-accent)]">'.$text.'</a>';
+        }, $html);
     }
 
     private static function invalid(): never

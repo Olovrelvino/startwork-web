@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('title', $job->title)
-@section('section_label', 'Lowongan Kerja / Detail')
+@section('section_label', 'Lowongan Kerja > Detail')
 
 @section('content')
     <x-admin.page-header :title="$job->title" :back="route('admin.job-posts.index')" :description="$job->company_name.' · '.$job->location">

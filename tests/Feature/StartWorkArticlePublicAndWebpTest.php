@@ -106,7 +106,7 @@ class StartWorkArticlePublicAndWebpTest extends TestCase
         Storage::disk('public')->assertMissing($published['cover_image']);
         $this->post('/api/admin/articles', [
             'title' => 'Sampul terlalu besar', 'content' => 'Isi', 'status' => 'draft',
-            'cover_file' => UploadedFile::fake()->image('large.jpg')->size(2049),
+            'cover_file' => UploadedFile::fake()->image('large.jpg')->size(8193),
         ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('cover_file');
         $this->post('/logout');
 
@@ -119,6 +119,18 @@ class StartWorkArticlePublicAndWebpTest extends TestCase
         $this->get('/articles/'.$published['slug'].'/cover')->assertOk()->assertHeader('Content-Type', 'image/webp');
         $this->get('/admin/articles')->assertRedirect();
         $this->getJson('/api/admin/articles')->assertUnauthorized();
+    }
+
+    public function test_published_article_renders_its_tags(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $article = $this->actingAs($admin)->postJson('/api/admin/articles', [
+            'title' => 'Artikel bertag', 'content' => 'Isi artikel', 'status' => 'published',
+            'tags' => ['Karier', 'Lowongan'],
+        ])->assertCreated()->json('data');
+        $this->post('/logout');
+
+        $this->get('/articles/'.$article['slug'])->assertOk()->assertSee('Karier')->assertSee('Lowongan');
     }
 
     public function test_public_articles_can_be_sorted_by_publication_date(): void

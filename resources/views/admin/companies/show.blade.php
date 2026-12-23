@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @section('title', $company->name)
-@section('section_label', 'Perusahaan / Detail')
+@section('section_label', 'Perusahaan > Detail')
 
 @section('content')
     <x-admin.page-header :title="$company->name" :back="route('admin.companies.index')" description="Profil perusahaan dan seluruh lowongan yang terkait.">
