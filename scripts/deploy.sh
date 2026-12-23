@@ -17,7 +17,7 @@ if [ "$DB_CONNECTION" = "mysql" ]; then
     DB_HOST=$(grep -m1 '^DB_HOST=' .env | cut -d= -f2-)
     BACKUP_FILE="$BACKUP_DIR/backup_$(date +%Y%m%d_%H%M%S).sql"
     echo "Backing up database to $BACKUP_FILE ..."
-    MYSQL_PWD="$DB_PASSWORD" mysqldump --no-defaults -h "${DB_HOST:-127.0.0.1}" -u "$DB_USERNAME" "$DB_DATABASE" > "$BACKUP_FILE"
+    MYSQL_PWD="$DB_PASSWORD" mysqldump --no-defaults --no-tablespaces -h "${DB_HOST:-127.0.0.1}" -u "$DB_USERNAME" "$DB_DATABASE" > "$BACKUP_FILE"
     gzip "$BACKUP_FILE"
     echo "Backup saved: $BACKUP_FILE.gz"
 else
