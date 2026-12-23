@@ -132,7 +132,14 @@
             <p class="mt-1 text-xs text-slate-500">Ketik kata kunci lalu tekan Enter untuk membuat chip tag. Maksimal 15 tag.</p>
         </div>
 
-        @if ($editing && $article->status === 'published' && $article->slug)<a class="admin-link" href="{{ route('articles.show', $article->slug) }}" target="_blank" rel="noopener">Lihat artikel terbit</a>@endif
+        @if ($editing && $article->status === 'published' && $article->slug)
+            <div class="border-t border-slate-200 pt-5">
+                <a class="admin-button-secondary inline-flex items-center gap-2" href="{{ route('articles.show', $article->slug) }}" target="_blank" rel="noopener">
+                    Lihat artikel terbit
+                    <svg class="h-4 w-4" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7 4h9v9M16 4 4 16" /></svg>
+                </a>
+            </div>
+        @endif
 
         {{-- 1. Blok FAQ Berbentuk Accordion --}}
         <div class="border-t border-slate-200 pt-5" data-article-faq-container>
