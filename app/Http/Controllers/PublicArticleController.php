@@ -58,7 +58,7 @@ class PublicArticleController extends Controller
                 $headingIndex = 1;
                 foreach ($document['blocks'] as $block) {
                     if (($block['type'] ?? null) === 'heading' && (int) ($block['level'] ?? 0) === 2) {
-                        $text = trim((string) ($block['text'] ?? ''));
+                        $text = trim(ArticleDocument::stripInlineMarkup((string) ($block['text'] ?? '')));
                         if ($text !== '') {
                             $slugText = Str::slug($text);
                             $headings[] = [
@@ -104,27 +104,6 @@ class PublicArticleController extends Controller
                 }
             }
         }
-        if (empty($faqs)) {
-            $faqs = [
-                [
-                    'question' => 'Bagaimana cara memanfaatkan wawasan dalam artikel ini untuk mencari kerja?',
-                    'answer' => 'Anda dapat menerapkan poin-poin persiapan yang dijelaskan, memperbarui profil dan CV di akun Jobseeker Anda, lalu menjelajahi lowongan yang sesuai di menu Lowongan StartWork.',
-                ],
-                [
-                    'question' => 'Apakah lowongan yang terkait di StartWork terverifikasi?',
-                    'answer' => 'Ya, seluruh lowongan yang diterbitkan di platform StartWork berasal dari perusahaan terverifikasi guna menjamin kredibilitas dan keamanan bagi para pencari kerja.',
-                ],
-                [
-                    'question' => 'Apakah wawasan karier ini diperbarui secara berkala?',
-                    'answer' => 'StartWork terus memperbarui artikel panduan, kebijakan ketenagakerjaan, serta tren rekrutmen terbaru untuk memberikan informasi terkini bagi Anda.',
-                ],
-                [
-                    'question' => 'Dapatkah saya membagikan artikel ini ke media sosial atau jejaring profesional?',
-                    'answer' => 'Tentu. Anda dapat menyalin tautan halaman ini untuk dibagikan ke LinkedIn, grup obrolan profesional, atau rekan kerja yang membutuhkan.',
-                ],
-            ];
-        }
-
         $latestArticles = DB::table('articles')
             ->where('status', 'published')
             ->whereNotNull('slug')

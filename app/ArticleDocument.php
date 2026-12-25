@@ -4,6 +4,7 @@ namespace App;
 
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\HtmlString;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class ArticleDocument
@@ -55,15 +56,20 @@ class ArticleDocument
                 $blocks[] = ['type' => 'table', 'headers' => $headers, 'rows' => $rows];
             } elseif ($type === 'image') {
                 $file = $block['file'] ?? null;
-                $alt = $block['alt'] ?? null;
+                $alt = is_string($block['alt'] ?? null) ? trim($block['alt']) : '';
                 $caption = $block['caption'] ?? '';
                 if (! is_string($file) || ! preg_match('/\A[0-9a-f-]{36}\.webp\z/i', $file)
                     || ! Storage::disk('local')->exists("article-media/{$articleId}/{$file}")
-                    || ! is_string($alt) || trim($alt) === '' || strlen($alt) > 255
+                    || strlen($alt) > 255
                     || ! is_string($caption) || strlen($caption) > 500) {
                     self::invalid();
                 }
-                $blocks[] = ['type' => 'image', 'file' => $file, 'alt' => trim($alt), 'caption' => $caption];
+                // The admin no longer types alt text manually; derive it so the <img> still
+                // has one for accessibility and SEO, instead of leaving it empty.
+                if ($alt === '') {
+                    $alt = trim($caption) !== '' ? Str::limit(trim($caption), 255, '') : 'Gambar artikel';
+                }
+                $blocks[] = ['type' => 'image', 'file' => $file, 'alt' => $alt, 'caption' => $caption];
             } else {
                 self::invalid();
             }
@@ -77,7 +83,7 @@ class ArticleDocument
         $lines = [];
         foreach ($blocks as $block) {
             if (isset($block['text'])) {
-                $lines[] = preg_replace('/\[([^\]]+)\]\((?:[^\s()]+|\([^\s()]*\))+\)/', '$1', (string) $block['text']);
+                $lines[] = self::stripInlineMarkup((string) $block['text']);
             } elseif ($block['type'] === 'table') {
                 $lines[] = implode(' ', $block['headers']);
                 foreach ($block['rows'] as $row) {
@@ -166,7 +172,17 @@ class ArticleDocument
                 return;
             }
             if ($mode === 'p') {
-                $html .= '<p>'.self::renderInlineLinks(nl2br(e(implode("\n", $buffer)))).'</p>';
+                // Drop stray leading/trailing blank lines (e.g. from pasted text) so they
+                // don't render as an empty <br> and throw off the gap after a heading.
+                while ($buffer !== [] && trim($buffer[0]) === '') {
+                    array_shift($buffer);
+                }
+                while ($buffer !== [] && trim(end($buffer)) === '') {
+                    array_pop($buffer);
+                }
+                if ($buffer !== []) {
+                    $html .= '<p>'.self::renderInlineLinks(nl2br(e(implode("\n", $buffer)))).'</p>';
+                }
             } else {
                 $html .= "<{$mode}>";
                 foreach ($buffer as $item) {
@@ -219,6 +235,17 @@ class ArticleDocument
 
             return '<a href="'.e($url).'"'.$target.' class="text-[var(--jobseeker-primary)] underline underline-offset-2 hover:text-[var(--jobseeker-primary-dark)] focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--jobseeker-accent)]">'.$text.'</a>';
         }, $html);
+    }
+
+    // Strips the **bold**/*italic*/__underline__/[text](url) markers used in paragraph and
+    // heading text, for contexts that need plain text (search content, table of contents).
+    public static function stripInlineMarkup(string $text): string
+    {
+        $text = preg_replace('/\[([^\]]+)\]\((?:[^\s()]+|\([^\s()]*\))+\)/', '$1', $text);
+        $text = preg_replace('/\*\*(.+?)\*\*/s', '$1', $text);
+        $text = preg_replace('/\*([^*\n]+)\*/', '$1', $text);
+
+        return preg_replace('/__(.+?)__/s', '$1', $text);
     }
 
     private static function invalid(): never

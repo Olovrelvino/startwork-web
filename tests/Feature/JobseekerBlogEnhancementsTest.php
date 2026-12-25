@@ -92,6 +92,9 @@ class JobseekerBlogEnhancementsTest extends TestCase
             'excerpt' => 'Langkah menyeluruh mempersiapkan diri di pasar kerja.',
             'content' => "Pendahuluan artikel.\nPersiapan Dokumen Lamaran\nStrategi Saat Wawancara",
             'body_json' => $bodyJson,
+            'faq_json' => json_encode([
+                ['question' => 'Bagaimana cara memanfaatkan wawasan dalam artikel ini untuk mencari kerja?', 'answer' => 'Terapkan poin-poin persiapan yang dijelaskan.'],
+            ]),
             'status' => 'published',
             'published_at' => now()->subDays(2),
             'created_at' => now(),
@@ -165,6 +168,47 @@ class JobseekerBlogEnhancementsTest extends TestCase
         $this->assertStringNotContainsString(route('articles.show', 'panduan-meniti-karier-impian'), $latestArticlesSection);
     }
 
+    public function test_table_of_contents_strips_markdown_markers_from_heading_text(): void
+    {
+        $author = User::factory()->create(['role' => 'admin']);
+        $bodyJson = json_encode([
+            'blocks' => [
+                ['type' => 'heading', 'level' => 2, 'text' => '**Persiapan** Dokumen Lamaran'],
+                ['type' => 'paragraph', 'text' => 'Isi.'],
+            ],
+        ]);
+        DB::table('articles')->insert([
+            'id' => (string) Str::uuid(), 'author_id' => $author->id,
+            'title' => 'Judul', 'slug' => 'judul-toc-markdown', 'content' => 'Isi.', 'body_json' => $bodyJson,
+            'status' => 'published', 'published_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $response = $this->get(route('articles.show', 'judul-toc-markdown'))->assertOk();
+
+        $response->assertSee('Persiapan Dokumen Lamaran');
+        $this->assertStringNotContainsString('**Persiapan**', $response->getContent());
+    }
+
+    public function test_paragraph_leading_and_trailing_blank_lines_do_not_render_an_extra_break(): void
+    {
+        $author = User::factory()->create(['role' => 'admin']);
+        $bodyJson = json_encode([
+            'blocks' => [
+                ['type' => 'heading', 'level' => 2, 'text' => 'Pembuka'],
+                ['type' => 'paragraph', 'text' => "  \n\nKalimat pertama.\nKalimat kedua.\n\n  "],
+            ],
+        ]);
+        DB::table('articles')->insert([
+            'id' => (string) Str::uuid(), 'author_id' => $author->id,
+            'title' => 'Judul', 'slug' => 'judul-paragraf-rapi', 'content' => 'Isi.', 'body_json' => $bodyJson,
+            'status' => 'published', 'published_at' => now(), 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $response = $this->get(route('articles.show', 'judul-paragraf-rapi'))->assertOk();
+
+        $response->assertSee("<p>Kalimat pertama.<br />\nKalimat kedua.</p>", false);
+    }
+
     public function test_article_detail_without_h2_headings_does_not_render_table_of_contents(): void
     {
         $author = User::factory()->create(['role' => 'admin']);
@@ -187,5 +231,8 @@ class JobseekerBlogEnhancementsTest extends TestCase
 
         // The Daftar Isi container should have display: none or not render heading list
         $response->assertSee('style="display: none;"', false);
+
+        // An article with no admin-authored FAQ must not show the generic placeholder questions.
+        $response->assertDontSee('Pertanyaan Terkait Artikel');
     }
 }

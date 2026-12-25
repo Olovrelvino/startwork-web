@@ -194,6 +194,36 @@ class ArticleBlocksTest extends TestCase
         $this->get('/articles/'.$article['slug'])->assertOk()->assertSee('alt="Pratinjau draf"', false);
     }
 
+    public function test_image_block_without_alt_text_falls_back_to_caption_or_a_default(): void
+    {
+        Storage::fake('local');
+        $admin = User::factory()->create(['role' => 'admin']);
+        $id = (string) Str::uuid();
+        $uploaded = $this->actingAs($admin)->post('/api/admin/articles/'.$id.'/images', [
+            'image' => UploadedFile::fake()->image('a.png', 800, 600),
+        ], ['Accept' => 'application/json'])->assertCreated()->json();
+        $file = $uploaded['file'];
+
+        $withCaption = ['blocks' => [['type' => 'image', 'file' => $file, 'caption' => 'Tim kantor']]];
+        $article = $this->postJson('/api/admin/articles', [
+            'id' => $id, 'title' => 'Tanpa alt dengan caption', 'status' => 'published', 'body_json' => json_encode($withCaption),
+        ])->assertCreated()->json('data');
+        $this->get('/articles/'.$article['slug'])->assertOk()->assertSee('alt="Tim kantor"', false);
+
+        $id2 = (string) Str::uuid();
+        $uploaded2 = $this->actingAs($admin)->post('/api/admin/articles/'.$id2.'/images', [
+            'image' => UploadedFile::fake()->image('b.png', 800, 600),
+        ], ['Accept' => 'application/json'])->assertCreated()->json();
+        $withoutCaption = ['blocks' => [
+            ['type' => 'paragraph', 'text' => 'Isi.'],
+            ['type' => 'image', 'file' => $uploaded2['file'], 'caption' => ''],
+        ]];
+        $article2 = $this->postJson('/api/admin/articles', [
+            'id' => $id2, 'title' => 'Tanpa alt tanpa caption', 'status' => 'published', 'body_json' => json_encode($withoutCaption),
+        ])->assertCreated()->json('data');
+        $this->get('/articles/'.$article2['slug'])->assertOk()->assertSee('alt="Gambar artikel"', false);
+    }
+
     public function test_inline_image_upload_rejects_files_over_8mb(): void
     {
         Storage::fake('local');

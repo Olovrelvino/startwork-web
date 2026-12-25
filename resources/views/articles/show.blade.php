@@ -156,8 +156,6 @@
 
         </header>
 
-        @if ($article->cover_url)<img data-article-reveal src="{{ $article->cover_url }}" alt="Sampul artikel {{ $article->title }}" width="1200" height="700" class="mt-6 aspect-[12/7] w-full rounded-xl object-cover">@endif
-
         @if ($article->rendered_body)
             <div data-article-content class="article-body mt-6">{{ $article->rendered_body }}</div>
         @else

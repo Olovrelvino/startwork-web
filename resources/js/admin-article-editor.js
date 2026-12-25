@@ -697,16 +697,11 @@ if (editor) {
                 preview.src = '/api/admin/articles/' + articleId + '/images/' + encodeURIComponent(block.file);
                 preview.alt = block.alt || 'Pratinjau gambar artikel';
                 section.append(preview);
-                const altLabel = element('label', 'admin-label', 'Teks alternatif gambar');
-                const alt = input(block.alt || '', 'Teks alternatif gambar ' + (index + 1), (text) => { block.alt = text; });
-                alt.maxLength = 255;
-                alt.required = true;
-                altLabel.append(alt);
                 const captionLabel = element('label', 'admin-label', 'Keterangan gambar (opsional)');
                 const caption = input(block.caption || '', 'Keterangan gambar ' + (index + 1), (text) => { block.caption = text; });
                 caption.maxLength = 500;
                 captionLabel.append(caption);
-                section.append(altLabel, captionLabel);
+                section.append(captionLabel);
             }
             blocksElement.append(section);
         });
@@ -805,7 +800,7 @@ if (editor) {
             const result = await response.json().catch(() => ({}));
             if (!response.ok) throw new Error(result.errors?.image?.[0] || result.message || 'Unggah gagal.');
             add({ type: 'image', file: result.file, alt: '', caption: '' });
-            status.textContent = 'Gambar ditambahkan. Isi teks alternatif sebelum menyimpan.';
+            status.textContent = 'Gambar ditambahkan.';
         } catch (error) {
             status.textContent = error.message;
         } finally {
